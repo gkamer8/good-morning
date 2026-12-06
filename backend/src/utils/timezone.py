@@ -3,10 +3,8 @@
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
-DEFAULT_TIMEZONE = "America/New_York"
 
-
-def get_user_now(timezone_str: str = None) -> datetime:
+def get_user_now(timezone_str: str) -> datetime:
     """Get current datetime in user's timezone.
 
     Args:
@@ -15,10 +13,7 @@ def get_user_now(timezone_str: str = None) -> datetime:
     Returns:
         Timezone-aware datetime in user's local time
     """
-    try:
-        tz = ZoneInfo(timezone_str or DEFAULT_TIMEZONE)
-    except Exception:
-        tz = ZoneInfo(DEFAULT_TIMEZONE)
+    tz = ZoneInfo(timezone_str)
     return datetime.now(tz)
 
 
@@ -43,7 +38,4 @@ def get_timezone(timezone_str: str = None) -> ZoneInfo:
     Returns:
         ZoneInfo object, defaulting to America/New_York if invalid
     """
-    try:
-        return ZoneInfo(timezone_str or DEFAULT_TIMEZONE)
-    except Exception:
-        return ZoneInfo(DEFAULT_TIMEZONE)
+    return ZoneInfo(timezone_str)

@@ -25,7 +25,6 @@ services:
       # Required API keys (set in .env file)
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
       # Optional API keys
-      - NEWS_API_KEY=${NEWS_API_KEY:-}
       - WEATHER_API_KEY=${WEATHER_API_KEY:-}
       # Database
       - DATABASE_URL=sqlite+aiosqlite:///./data/morning_drive.db
@@ -36,8 +35,13 @@ services:
       - MINIO_BUCKET=morning-drive-music
       # Admin interface - CHANGE THIS!
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:?ADMIN_PASSWORD is required}
+      # Signs the app's login tokens (generate with: openssl rand -hex 32)
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:?JWT_SECRET_KEY is required}
       # Application settings
       - DEBUG=false
+    # Lets the app reach Chatterbox TTS on the host at host.docker.internal:8004 (Linux needs this)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     restart: always
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]

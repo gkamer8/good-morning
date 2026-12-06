@@ -6,6 +6,7 @@ This module provides:
 - update_briefing_status: Helper to update briefing status in the database
 """
 
+import asyncio
 import functools
 from typing import overload, Awaitable, Callable, Concatenate, Optional, ParamSpec, TypeVar
 
@@ -118,7 +119,8 @@ def catch_async_generation_errors(
                 print(f"[Briefing {briefing_id}] {func.__name__} error: {e}")
                 recoverable = fallback_fn is not None
                 if recoverable:
-                    fallback_content = await fallback_fn(*args, **kwargs)  # Added await
+                    result = fallback_fn(*args, **kwargs)
+                    fallback_content = await result if asyncio.iscoroutine(result) else result
                 else:
                     fallback_content = None
                 await add_generation_error(

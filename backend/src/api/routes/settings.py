@@ -1,6 +1,7 @@
 """Settings API endpoints."""
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,10 +10,46 @@ from src.audio.tts import VOICES
 from src.auth.middleware import get_current_user
 from src.config import get_settings
 from src.storage.database import User, UserSettings, get_session
+from src.tools.news_tools import (
+    NewsSection,
+    RSS_SOURCES,
+)
 
 
 router = APIRouter()
 settings = get_settings()
+
+
+class NewsSourceInfo(BaseModel):
+    """Information about an available news source."""
+
+    key: str
+    name: str
+    available_sections: list[NewsSection]
+
+
+class NewsOptionsResponse(BaseModel):
+    """Available news sources and sections."""
+
+    sources: list[NewsSourceInfo]
+    sections: list[NewsSection]
+
+
+@router.get("/news-options", response_model=NewsOptionsResponse)
+async def get_news_options():
+    """Get available news sources and sections for settings UI."""
+    sources = [
+        NewsSourceInfo(
+            key=source.key,
+            name=source.name,
+            available_sections=source.available_sections,
+        )
+        for source in RSS_SOURCES
+    ]
+    return NewsOptionsResponse(
+        sources=sources,
+        sections=list(NewsSection),
+    )
 
 
 @router.get("/settings", response_model=SettingsResponse)
@@ -38,7 +75,7 @@ async def get_settings_endpoint(
         await session.refresh(user_settings)
 
     return SettingsResponse(
-        news_topics=user_settings.news_topics,
+        news_sections=user_settings.news_sections,
         news_sources=user_settings.news_sources,
         sports_teams=user_settings.sports_teams,
         sports_leagues=user_settings.sports_leagues,
@@ -82,17 +119,30 @@ async def update_settings(
 
     for field, value in update_data.items():
         if field == "sports_teams":
-            user_settings.sports_teams = [t.model_dump() if hasattr(t, "model_dump") else t for t in value]
+            user_settings.sports_teams = [t.model_dump() if isinstance(t, BaseModel) else t for t in value]
         elif field == "weather_locations":
-            user_settings.weather_locations = [loc.model_dump() if hasattr(loc, "model_dump") else loc for loc in value]
+            user_settings.weather_locations = [loc.model_dump() if isinstance(loc, BaseModel) else loc for loc in value]
         elif field == "voice_key":
             # Validate voice_key exists
             if value not in VOICES:
                 raise HTTPException(status_code=400, detail=f"Unknown voice_key: {value}")
             user_settings.voice_key = value
-        elif field == "news_topics":
-            user_settings.news_topics = value
+        elif field == "news_sections":
+            # Validate sections are valid NewsSection values
+            valid_sections = {s.value for s in NewsSection}
+            for section in value:
+                section_val = section.value if isinstance(section, NewsSection) else section
+                if section_val not in valid_sections:
+                    raise HTTPException(status_code=400, detail=f"Unknown news section: {section_val}")
+            user_settings.news_sections = [
+                s.value if isinstance(s, NewsSection) else s for s in value
+            ]
         elif field == "news_sources":
+            # Validate source keys
+            valid_source_keys = {s.key for s in RSS_SOURCES}
+            for source_key in value:
+                if source_key not in valid_source_keys:
+                    raise HTTPException(status_code=400, detail=f"Unknown news source: {source_key}")
             user_settings.news_sources = value
         elif field == "sports_leagues":
             user_settings.sports_leagues = value
@@ -125,7 +175,7 @@ async def update_settings(
     await session.refresh(user_settings)
 
     return SettingsResponse(
-        news_topics=user_settings.news_topics,
+        news_sections=user_settings.news_sections,
         news_sources=user_settings.news_sources,
         sports_teams=user_settings.sports_teams,
         sports_leagues=user_settings.sports_leagues,

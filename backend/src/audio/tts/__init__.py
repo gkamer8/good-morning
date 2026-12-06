@@ -6,10 +6,10 @@ from pathlib import Path
 
 from pydub import audio_segment
 
-from src.api.schemas import BriefingScript
+from src.api.schemas import ScriptSegment
 from src.briefing.generation_errors import BriefingId, catch_async_generation_errors
 
-from .models import AudioSegment, SegmentType, TTSError
+from .models import AudioSegment, TTSError
 from .providers import (
     generate_audio_chatterbox,
     generate_audio_edge_tts,
@@ -83,14 +83,14 @@ async def generate_audio_for_segment(
 )
 async def generate_audio_for_script(
     briefing_id: BriefingId,
-    script: BriefingScript,
+    segments: list[ScriptSegment],
     voice: Voice,
     output_dir: Path,
 ) -> list[audio_segment]:
     """Generate audio for all segments in a script.
 
     Args:
-        script: The briefing script to generate audio for
+        segments: List of script segments to generate audio for
         voice: Voice configuration object (introspected HERE for provider selection)
         output_dir: Directory to write audio files to (managed by caller)
 
@@ -99,7 +99,7 @@ async def generate_audio_for_script(
     """
     # Go through each segment and generate audio
     audio_segments: list[AudioSegment] = []
-    for seg_idx, segment in enumerate(script.segments):
+    for seg_idx, segment in enumerate(segments):
         for item_idx, item in enumerate(segment.items):
             filename = os.path.join(output_dir, f"seg_{item_idx:02d}.mp3")
             duration = await generate_audio_for_segment(briefing_id, item.text, voice=voice, output_path=filename)

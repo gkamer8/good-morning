@@ -6,6 +6,12 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
+from src.tools.news_tools import (
+    DEFAULT_SECTIONS,
+    DEFAULT_SOURCES,
+    NewsSection,
+)
+
 
 # === Utilities ===
 
@@ -34,13 +40,6 @@ def partial_model(model: type[BaseModel], name: str | None = None) -> type[BaseM
         __doc__=f"{model.__name__} with all fields optional for partial updates.",
         **fields,
     )
-
-
-# === Constants ===
-
-CLAUDE_MODEL = "claude-sonnet-4-20250514"
-DEFAULT_WRITING_STYLE = "good_morning_america"
-DEFAULT_SEGMENT_ORDER = [SegmentType.NEWS, SegmentType.SPORTS, SegmentType.WEATHER, SegmentType.FUN]
 
 
 # === Enums ===
@@ -86,6 +85,13 @@ class SegmentType(str, Enum):
     MUSIC = "music"
     OUTRO = "outro"
     UNKNOWN = "unknown"
+
+
+# === Constants ===
+
+CLAUDE_MODEL = "claude-sonnet-5-5"
+DEFAULT_WRITING_STYLE = "good_morning_america"
+DEFAULT_SEGMENT_ORDER = [SegmentType.NEWS, SegmentType.SPORTS, SegmentType.WEATHER, SegmentType.FUN]
 
 
 # Set of statuses that indicate briefing is still in progress
@@ -139,8 +145,6 @@ class BriefingBase(BaseModel):
 class BriefingCreate(BaseModel):
     """Request to generate a new briefing."""
 
-    pass
-
 
 class BriefingResponse(BriefingBase):
     """Briefing response with metadata."""
@@ -182,14 +186,14 @@ class SportsTeam(BaseModel):
 class SettingsBase(BaseModel):
     """User settings base model."""
 
-    # News
-    news_topics: list[str] = Field(
-        default=["top", "technology", "business"],
-        description="News categories to include",
+    # News - sections and sources derived from news_tools constants
+    news_sections: list[NewsSection] = Field(
+        default_factory=lambda: list(DEFAULT_SECTIONS),
+        description="News sections/categories to include",
     )
     news_sources: list[str] = Field(
-        default=["bbc", "npr", "nyt"],
-        description="Preferred news sources",
+        default_factory=lambda: [s.key for s in DEFAULT_SOURCES],
+        description="Preferred news source keys (e.g., 'bbc', 'nyt')",
     )
 
     # Sports
@@ -313,10 +317,19 @@ class ScheduleResponse(ScheduleBase):
 # === Script Schemas (internal) ===
 
 
+class DeepDiveRequest(BaseModel):
+    """Deep dive metadata for a script item that needs research."""
+
+    topic: str
+    context: str
+    url: Optional[str] = None
+
+
 class ScriptSegmentItem(BaseModel):
     """An item within a script segment."""
 
     text: str
+    deep_dive: Optional[DeepDiveRequest] = None  # If present, text will be expanded with research
 
 
 class ScriptSegment(BaseModel):
@@ -324,16 +337,6 @@ class ScriptSegment(BaseModel):
 
     type: SegmentType
     items: list[ScriptSegmentItem] = []
-    background_music: Optional[str] = None
-    transition_in: Optional[str] = None
-
-
-class BriefingScript(BaseModel):
-    """The full briefing script for TTS generation."""
-
-    date: str
-    target_duration_minutes: int
-    segments: list[ScriptSegment]
 
 
 # === Generation Status ===
@@ -388,8 +391,6 @@ class MusicPieceBase(BaseModel):
     composer: str
     description: Optional[str] = None
     duration_seconds: float
-    day_of_year_start: int = Field(default=1, ge=1, le=366)
-    day_of_year_end: int = Field(default=366, ge=1, le=366)
     is_active: bool = True
 
 
@@ -417,6 +418,4 @@ class MusicPieceUpdate(BaseModel):
     title: Optional[str] = None
     composer: Optional[str] = None
     description: Optional[str] = None
-    day_of_year_start: Optional[int] = Field(default=None, ge=1, le=366)
-    day_of_year_end: Optional[int] = Field(default=None, ge=1, le=366)
     is_active: Optional[bool] = None

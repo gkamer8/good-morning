@@ -1,15 +1,11 @@
 """Voice API endpoints."""
 
-import httpx
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-import edge_tts
 from src.audio.tts import (
     VOICES,
     TTSProvider,
-    ChatterboxCloneVoice,
-    ChatterboxPredefinedVoice,
 )
 from src.config import get_settings
 
@@ -46,9 +42,8 @@ async def list_voices_endpoint(provider: TTSProvider | None = None):
 
     response_voices = []
     for voice_key, voice in voices.items():
-        description = None
-        if hasattr(voice, "description"):
-            description = voice.description
+        # EdgeVoice doesn't have description, but Chatterbox voices do
+        description = getattr(voice, "description", None)
 
         response_voices.append(
             VoiceResponse(
@@ -69,9 +64,8 @@ async def get_voice_endpoint(voice_key: str):
     if voice is None:
         raise HTTPException(status_code=404, detail=f"Voice not found: {voice_key}")
 
-    description = None
-    if hasattr(voice, "description"):
-        description = voice.description
+    # EdgeVoice doesn't have description, but Chatterbox voices do
+    description = getattr(voice, "description", None)
 
     return VoiceResponse(
         voice_key=voice_key,

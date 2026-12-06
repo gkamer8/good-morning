@@ -69,26 +69,21 @@ YAHOO_HEADERS = {
 }
 
 
-async def fetch_yahoo_chart(symbol: str) -> dict | None:
+async def fetch_yahoo_chart(symbol: str) -> dict:
     """Fetch chart data from Yahoo Finance v8 API for a single symbol."""
-    try:
-        async with httpx.AsyncClient(timeout=15.0, headers=YAHOO_HEADERS) as client:
-            response = await client.get(
-                f"{YAHOO_CHART_URL}/{symbol}",
-                params={"interval": "1d", "range": "1d"},
-            )
-            response.raise_for_status()
-            data = response.json()
+    async with httpx.AsyncClient(timeout=15.0, headers=YAHOO_HEADERS) as client:
+        response = await client.get(
+            f"{YAHOO_CHART_URL}/{symbol}",
+            params={"interval": "1d", "range": "1d"},
+        )
+        response.raise_for_status()
+        data = response.json()
 
-        result = data.get("chart", {}).get("result")
-        if result and len(result) > 0:
-            return result[0].get("meta", {})
-        return None
-
-    except Exception as e:
-        print(f"Error fetching Yahoo Finance chart for {symbol}: {e}")
-        return None
-
+    result = data.get("chart", {}).get("result")
+    if result and len(result) > 0:
+        return result[0].get("meta", {})
+    else:
+        raise ValueError(f"No Yahoo chart found for sumbol {symbol}")
 
 async def fetch_yahoo_quotes(symbols: list[str]) -> list[dict]:
     """Fetch quotes from Yahoo Finance Chart API (v8) for multiple symbols."""
@@ -212,7 +207,7 @@ async def get_market_movers(
 
 async def get_market_summary(
     movers_limit: Optional[int] = None,
-    user_timezone: str = None,
+    _user_timezone: str = None,
 ) -> MarketSummary:
     """Get complete market summary.
 
@@ -232,10 +227,7 @@ async def get_market_summary(
 
     # Determine market status based on Eastern Time (NYSE trading hours)
     # Markets operate 9:30 AM - 4:00 PM ET regardless of user's timezone
-    try:
-        et_tz = ZoneInfo("America/New_York")
-    except Exception:
-        et_tz = ZoneInfo("UTC")
+    et_tz = ZoneInfo("America/New_York")
     now_et = datetime.now(et_tz)
     hour = now_et.hour
 

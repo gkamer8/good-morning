@@ -11,94 +11,68 @@ from fastapi.responses import RedirectResponse
 from src.api.template_config import templates
 from src.config import get_settings
 from src.storage.minio_storage import get_minio_storage
+from src.tools.finance_tools import YAHOO_CHART_URL
+from src.tools.fun_tools import DAD_JOKE_API, WIKIPEDIA_API, ZENQUOTES_API
+from src.tools.news_tools import NewsSection, RSS_SOURCES
+from src.tools.sports_tools import ESPN_API_BASE
+from src.tools.weather_tools import OPEN_METEO_API
+
+from .auth import is_authenticated
 
 
 settings = get_settings()
 router = APIRouter()
 
-# RSS Feeds to check (one per source to avoid too many requests)
+# RSS Feeds to check - derived automatically from RSS_SOURCES
+# Uses the TOP feed from each source
 RSS_FEEDS_TO_CHECK = {
-    "BBC News": "http://feeds.bbci.co.uk/news/rss.xml",
-    "NPR": "https://feeds.npr.org/1001/rss.xml",
-    "New York Times": "https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml",
-    "TechCrunch": "https://techcrunch.com/feed/",
-    "Hacker News": "https://hnrss.org/frontpage",
-    "Ars Technica": "https://feeds.arstechnica.com/arstechnica/index",
+    source.name: source.feeds[NewsSection.TOP]
+    for source in RSS_SOURCES
+    if NewsSection.TOP in source.feeds
 }
 
 # External APIs to check
 EXTERNAL_APIS_TO_CHECK = {
-    "Wikipedia (This Day in History)": "https://en.wikipedia.org/api/rest_v1/feed/onthisday/events/1/1",
-    "ZenQuotes (Quote of the Day)": "https://zenquotes.io/api/today",
-    "icanhazdadjoke (Dad Jokes)": ("https://icanhazdadjoke.com/", {"Accept": "application/json"}),
-    "Open-Meteo (Weather)": "https://api.open-meteo.com/v1/forecast?latitude=40.7&longitude=-74&current_weather=true",
-    "Yahoo Finance (Market Data)": "https://query2.finance.yahoo.com/v8/finance/chart/%5EGSPC?interval=1d&range=1d",
-    "ESPN (Sports)": "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard",
+    "Wikipedia (This Day in History)": f"{WIKIPEDIA_API}/events/1/1",
+    "ZenQuotes (Quote of the Day)": ZENQUOTES_API,
+    "icanhazdadjoke (Dad Jokes)": (DAD_JOKE_API, {"Accept": "application/json"}),
+    "Open-Meteo (Weather)": f"{OPEN_METEO_API}?latitude=40.7&longitude=-74&current_weather=true",
+    "Yahoo Finance (Market Data)": f"{YAHOO_CHART_URL}/%5EGSPC?interval=1d&range=1d",
+    "ESPN (Sports)": f"{ESPN_API_BASE}/football/nfl/scoreboard",
 }
 
 
 async def check_url_health(name: str, url: str, headers: dict = None, timeout: float = 10.0) -> dict:
     """Check if a URL is accessible and responding."""
     start_time = time.time()
-    try:
-        default_headers = {"User-Agent": "MorningDrive/1.0 HealthCheck"}
-        if headers:
-            default_headers.update(headers)
-        async with httpx.AsyncClient(timeout=timeout, headers=default_headers) as client:
-            response = await client.get(url, follow_redirects=True)
-            elapsed = time.time() - start_time
-            return {
-                "name": name,
-                "url": url,
-                "status": "ok" if response.status_code < 400 else "error",
-                "status_code": response.status_code,
-                "response_time_ms": int(elapsed * 1000),
-                "error": None if response.status_code < 400 else f"HTTP {response.status_code}",
-            }
-    except httpx.TimeoutException:
+    default_headers = {"User-Agent": "MorningDrive/1.0 HealthCheck"}
+    if headers:
+        default_headers.update(headers)
+    async with httpx.AsyncClient(timeout=timeout, headers=default_headers) as client:
+        response = await client.get(url, follow_redirects=True)
         elapsed = time.time() - start_time
         return {
             "name": name,
             "url": url,
-            "status": "timeout",
-            "status_code": None,
+            "status": "ok" if response.status_code < 400 else "error",
+            "status_code": response.status_code,
             "response_time_ms": int(elapsed * 1000),
-            "error": "Request timed out",
+            "error": None if response.status_code < 400 else f"HTTP {response.status_code}",
         }
-    except Exception as e:
-        elapsed = time.time() - start_time
-        return {
-            "name": name,
-            "url": url,
-            "status": "error",
-            "status_code": None,
-            "response_time_ms": int(elapsed * 1000),
-            "error": str(e)[:100],
-        }
-
 
 async def check_minio_health() -> dict:
     """Check MinIO storage connectivity."""
     start_time = time.time()
-    try:
-        storage = get_minio_storage()
-        await storage.ensure_bucket_exists()
-        await storage.list_files(prefix="")
-        elapsed = time.time() - start_time
-        return {
-            "name": "MinIO Storage",
-            "status": "ok",
-            "response_time_ms": int(elapsed * 1000),
-            "error": None,
-        }
-    except Exception as e:
-        elapsed = time.time() - start_time
-        return {
-            "name": "MinIO Storage",
-            "status": "error",
-            "response_time_ms": int(elapsed * 1000),
-            "error": str(e)[:100],
-        }
+    storage = get_minio_storage()
+    await storage.ensure_bucket_exists()
+    await storage.list_files(prefix="")
+    elapsed = time.time() - start_time
+    return {
+        "name": "MinIO Storage",
+        "status": "ok",
+        "response_time_ms": int(elapsed * 1000),
+        "error": None,
+    }
 
 
 async def check_anthropic_health() -> dict:
@@ -118,60 +92,9 @@ async def check_anthropic_health() -> dict:
     }
 
 
-async def check_chatterbox_health() -> dict:
-    """Check Chatterbox TTS connectivity."""
-    start_time = time.time()
-    try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            # Try main URL first
-            try:
-                response = await client.get(f"{settings.chatterbox_url}/health")
-                if response.status_code == 200:
-                    elapsed = time.time() - start_time
-                    return {
-                        "name": "Chatterbox TTS",
-                        "status": "ok",
-                        "response_time_ms": int(elapsed * 1000),
-                        "error": None,
-                    }
-            except httpx.ConnectError:
-                pass
-
-            # Try dev URL
-            try:
-                response = await client.get(f"{settings.chatterbox_dev_url}/health")
-                if response.status_code == 200:
-                    elapsed = time.time() - start_time
-                    return {
-                        "name": "Chatterbox TTS",
-                        "status": "ok",
-                        "response_time_ms": int(elapsed * 1000),
-                        "error": None,
-                    }
-            except httpx.ConnectError:
-                pass
-
-            elapsed = time.time() - start_time
-            return {
-                "name": "Chatterbox TTS",
-                "status": "not_configured",
-                "response_time_ms": int(elapsed * 1000),
-                "error": "Chatterbox server not reachable",
-            }
-    except Exception as e:
-        elapsed = time.time() - start_time
-        return {
-            "name": "Chatterbox TTS",
-            "status": "error",
-            "response_time_ms": int(elapsed * 1000),
-            "error": str(e)[:100],
-        }
-
-
 @router.get("/health")
 async def admin_health_page(request: Request):
     """Admin health check page - shows status of all external dependencies."""
-    from . import is_authenticated
 
     if not is_authenticated(request):
         return RedirectResponse(url="/admin/login", status_code=302)
@@ -190,7 +113,7 @@ async def admin_health_page(request: Request):
     internal_checks = [
         check_minio_health(),
         check_anthropic_health(),
-        check_chatterbox_health(),
+        check_url_health("Chatterbox TTS", settings.chatterbox_url),
     ]
 
     # Execute all checks concurrently

@@ -2,13 +2,11 @@
 
 import random
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
-from sqlalchemy import select, and_
+from sqlalchemy import select
 
-from src.config import get_settings
 from src.storage.database import MusicPiece, async_session
 from src.storage.minio_storage import get_minio_storage
 
@@ -25,29 +23,14 @@ class MusicPieceInfo:
     s3_key: str
 
 
-async def get_available_music_pieces(day_of_year: Optional[int] = None) -> list[MusicPieceInfo]:
-    """Get all available music pieces, optionally filtered by day of year.
-
-    Args:
-        day_of_year: Day of year (1-366) to filter pieces by their seasonal range.
-                     If None, returns all active pieces.
+async def get_available_music_pieces() -> list[MusicPieceInfo]:
+    """Get all available active music pieces.
 
     Returns:
         List of MusicPieceInfo objects for available pieces.
     """
     async with async_session() as session:
         query = select(MusicPiece).where(MusicPiece.is_active == True)
-
-        if day_of_year is not None:
-            # Filter by day of year range
-            # Handle wrap-around (e.g., winter pieces that span Dec-Jan)
-            query = query.where(
-                and_(
-                    MusicPiece.day_of_year_start <= day_of_year,
-                    MusicPiece.day_of_year_end >= day_of_year,
-                )
-            )
-
         result = await session.execute(query)
         pieces = result.scalars().all()
 
@@ -64,7 +47,7 @@ async def get_available_music_pieces(day_of_year: Optional[int] = None) -> list[
         ]
 
 
-async def get_music_piece_for_date(date_str: str) -> Optional[MusicPieceInfo]:
+async def get_music_piece_for_date(date_str: str) -> MusicPieceInfo:
     """Get a deterministic music piece based on the date.
 
     This ensures the same piece is returned for the same date,
@@ -76,20 +59,7 @@ async def get_music_piece_for_date(date_str: str) -> Optional[MusicPieceInfo]:
     Returns:
         MusicPieceInfo if pieces are available, None otherwise.
     """
-    # Parse date to get day of year
-    try:
-        date = datetime.strptime(date_str, "%Y-%m-%d")
-        day_of_year = date.timetuple().tm_yday
-    except ValueError:
-        day_of_year = None
-
-    # Get pieces available for this day
-    pieces = await get_available_music_pieces(day_of_year)
-
-    if not pieces:
-        # Fall back to all pieces if none match the day filter
-        pieces = await get_available_music_pieces(None)
-
+    pieces = await get_available_music_pieces()
     if not pieces:
         return None
 
@@ -104,8 +74,7 @@ async def get_random_music_piece() -> Optional[MusicPieceInfo]:
     Returns:
         MusicPieceInfo if pieces are available, None otherwise.
     """
-    pieces = await get_available_music_pieces(None)
-
+    pieces = await get_available_music_pieces()
     if not pieces:
         return None
 
@@ -130,31 +99,26 @@ async def download_music_audio(
 
     # Download from MinIO to output directory
     print(f"Downloading music: {piece.title} from MinIO ({piece.s3_key})")
-    try:
-        storage = get_minio_storage()
+    storage = get_minio_storage()
 
-        # Check if file exists in MinIO
-        if not await storage.file_exists(piece.s3_key):
-            print(f"Music file not found in MinIO: {piece.s3_key}")
-            return None
-
-        # Create file in output directory (managed by orchestrator)
-        output_path = output_dir / f"music_{piece.id}{ext}"
-
-        # Download to output path
-        await storage.download_to_file(piece.s3_key, output_path)
-
-        # Verify download
-        if not output_path.exists() or output_path.stat().st_size < 10000:
-            print(f"Downloaded file invalid: {output_path}")
-            return None
-
-        print(f"Downloaded music to: {output_path} ({output_path.stat().st_size} bytes)")
-        return output_path
-
-    except Exception as e:
-        print(f"Error downloading music: {e}")
+    # Check if file exists in MinIO
+    if not await storage.file_exists(piece.s3_key):
+        print(f"Music file not found in MinIO: {piece.s3_key}")
         return None
+
+    # Create file in output directory (managed by orchestrator)
+    output_path = output_dir / f"music_{piece.id}{ext}"
+
+    # Download to output path
+    await storage.download_to_file(piece.s3_key, output_path)
+
+    # Verify download
+    if not output_path.exists() or output_path.stat().st_size < 10000:
+        print(f"Downloaded file invalid: {output_path}")
+        return None
+
+    print(f"Downloaded music to: {output_path} ({output_path.stat().st_size} bytes)")
+    return output_path
 
 
 def format_music_for_agent(piece: MusicPieceInfo) -> str:
@@ -179,7 +143,7 @@ Piece: {piece.title}
 Duration: {duration_str}{description_text}
 
 Instructions: Create a brief, engaging introduction to this piece that helps the listener appreciate the music they're about to hear.
-{f'Use the description/facts above to make the introduction interesting and educational.' if piece.description else 'Keep the introduction warm and welcoming.'}
+{'Use the description/facts above to make the introduction interesting and educational.' if piece.description else 'Keep the introduction warm and welcoming.'}
 The actual music WILL play after your introduction, so end with a smooth transition like:
 "And now, here is {piece.title} by {piece.composer}..." or "Let's listen to {piece.title}..."
 Keep the introduction under 30 seconds so listeners can enjoy the music.

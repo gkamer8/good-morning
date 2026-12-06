@@ -5,7 +5,6 @@ import io
 import os
 import socket
 
-import anthropic
 from fastapi import APIRouter, Depends, Form, Request, UploadFile
 from fastapi.responses import RedirectResponse
 from pydub import AudioSegment
@@ -18,6 +17,9 @@ from src.config import get_settings
 from src.prompts import render_prompt
 from src.storage.database import MusicPiece, get_session
 from src.storage.minio_storage import get_minio_storage
+from src.utils.claude import FALLBACK_BETA, FALLBACKS, Effort, get_claude_client, reply_text
+
+from .auth import is_authenticated
 
 
 settings = get_settings()
@@ -35,7 +37,6 @@ async def generate_music_description(title: str, composer: str) -> str:
     if not settings.anthropic_api_key:
         return ""
 
-    client = anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key)
     prompt = render_prompt(
         "music_description.jinja2",
         title=title,
@@ -43,12 +44,16 @@ async def generate_music_description(title: str, composer: str) -> str:
     )
 
     try:
-        message = await client.messages.create(
+        # max_tokens covers Claude's thinking as well as the short description.
+        message = await get_claude_client().beta.messages.create(
             model=CLAUDE_MODEL,
-            max_tokens=200,
-            messages=[{"role": "user", "content": prompt}]
+            max_tokens=2000,
+            output_config={"effort": Effort.LOW.value},
+            betas=[FALLBACK_BETA],
+            fallbacks=FALLBACKS,
+            messages=[{"role": "user", "content": prompt}],
         )
-        return message.content[0].text.strip()
+        return reply_text(message).strip()
     except Exception as e:
         print(f"Failed to generate music description: {e}")
         return ""
@@ -81,8 +86,6 @@ async def admin_music_page(
     error: str = None,
 ):
     """Admin music management page."""
-    from . import is_authenticated
-    
     if not is_authenticated(request):
         return RedirectResponse(url="/admin/login", status_code=302)
 
@@ -115,8 +118,6 @@ async def admin_upload_music(
     session: AsyncSession = Depends(get_session),
 ):
     """Handle music upload from admin interface."""
-    from . import is_authenticated
-    
     if not is_authenticated(request):
         return RedirectResponse(url="/admin/login", status_code=302)
 
@@ -157,8 +158,6 @@ async def admin_upload_music(
             s3_key=s3_key,
             duration_seconds=duration_seconds,
             file_size_bytes=result["size_bytes"],
-            day_of_year_start=1,
-            day_of_year_end=366,
             is_active=True,
         )
         session.add(piece)
@@ -182,8 +181,6 @@ async def admin_delete_music(
     session: AsyncSession = Depends(get_session),
 ):
     """Delete a music piece from admin interface."""
-    from . import is_authenticated
-    
     if not is_authenticated(request):
         return RedirectResponse(url="/admin/login", status_code=302)
 

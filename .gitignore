@@ -30,6 +30,7 @@ wheels/
 node_modules/
 
 # Data
+backend/data/
 *.db
 *.sqlite
 # Like, backup

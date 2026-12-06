@@ -3,13 +3,12 @@
 from dataclasses import dataclass
 from typing import Optional
 
-from anthropic import AsyncAnthropic
-
 from src.api.schemas import CLAUDE_MODEL, DEFAULT_WRITING_STYLE
-from src.config import get_settings
 from src.prompts import get_writing_style, render_prompt
+from src.utils.claude import FALLBACK_BETA, FALLBACKS, Effort, get_claude_client
 
-MAX_DEEP_DIVE_TOKENS = 2000
+# Covers Claude's thinking and tool calls as well as the segment it writes.
+MAX_DEEP_DIVE_TOKENS = 16000
 
 @dataclass
 class DeepDiveResult:
@@ -39,28 +38,27 @@ async def get_deep_dive_script_from_api(
     # Built-in tool definitions - Anthropic handles execution server-side
     tools = [
         {
-            "type": "web_search_20250305",
+            "type": "web_search_20260318",
             "name": "web_search",
             "max_uses": 3,  # Limit searches per deep dive
         },
         {
-            "type": "web_fetch_20250910",
+            "type": "web_fetch_20260318",
             "name": "web_fetch",
             "max_uses": 2,  # Limit fetches per deep dive
         },
     ]
 
-    settings = get_settings()
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
-
     # We use the messages API
-    response = await client.messages.create(
+    response = await get_claude_client().beta.messages.create(
         model=CLAUDE_MODEL,
         max_tokens=MAX_DEEP_DIVE_TOKENS,
+        output_config={"effort": Effort.MEDIUM.value},
+        betas=[FALLBACK_BETA],
+        fallbacks=FALLBACKS,
         system=system_prompt,
         tools=tools,
         messages=messages,
-        extra_headers={"anthropic-beta": "web-fetch-2025-09-10"},
     )
 
     # Log the response
@@ -76,6 +74,9 @@ async def get_deep_dive_script_from_api(
         return None
 
     for block in response.content:
+        if block.type == "thinking":
+            # Claude's reasoning; its text is not returned, so there is nothing to log.
+            continue
         if block.type == "text":
             conversation_log.append("\n[TEXT OUTPUT]")
             conversation_log.append(block.text)
@@ -96,15 +97,16 @@ async def get_deep_dive_script_from_api(
             content = getattr(block, "content", []) or []
             conversation_log.append(f"\n[WEB_SEARCH_RESULTS: {len(content)} results]")
             for i, result in enumerate(content[:10]):  # Show up to 10 results
-                if hasattr(result, "type"):
-                    if result.type == "web_search_result":
-                        title = getattr(result, "title", "")
-                        url = getattr(result, "url", "")
-                        snippet = getattr(result, "snippet", "")[:200] if hasattr(result, "snippet") else ""
-                        conversation_log.append(f"  {i+1}. {title}")
-                        conversation_log.append(f"     URL: {url}")
-                        if snippet:
-                            conversation_log.append(f"     Snippet: {snippet}...")
+                result_type = getattr(result, "type", None)
+                if result_type == "web_search_result":
+                    title = getattr(result, "title", "")
+                    url = getattr(result, "url", "")
+                    snippet_raw = getattr(result, "snippet", "")
+                    snippet = snippet_raw[:200] if snippet_raw else ""
+                    conversation_log.append(f"  {i+1}. {title}")
+                    conversation_log.append(f"     URL: {url}")
+                    if snippet:
+                        conversation_log.append(f"     Snippet: {snippet}...")
         elif block.type == "web_fetch_tool_result":
             content = getattr(block, "content", None)
             conversation_log.append("\n[WEB_FETCH_RESULT]")
@@ -116,8 +118,9 @@ async def get_deep_dive_script_from_api(
                 elif isinstance(content, list):
                     conversation_log.append(f"  Content blocks: {len(content)}")
                     for item in content[:3]:
-                        if hasattr(item, "text"):
-                            conversation_log.append(f"  Preview: {item.text[:300]}...")
+                        item_text = getattr(item, "text", None)
+                        if item_text:
+                            conversation_log.append(f"  Preview: {item_text[:300]}...")
                             break
             else:
                 conversation_log.append("  (No content received)")

@@ -17,7 +17,6 @@ class Settings(BaseSettings):
 
     # API Keys
     anthropic_api_key: str = ""
-    news_api_key: str = ""  # Optional - can use RSS feeds without it
     weather_api_key: str = ""  # Optional - Open-Meteo doesn't require one
 
     # Database
@@ -53,7 +52,9 @@ class Settings(BaseSettings):
     admin_password: str = "changeme"  # Change this in production via ADMIN_PASSWORD env var
 
     # JWT Authentication
-    jwt_secret_key: str = ""  # REQUIRED: Set via JWT_SECRET_KEY env var (generate with: openssl rand -hex 32)
+    # Required: set JWT_SECRET_KEY (generate with: openssl rand -hex 32). With an empty key,
+    # anyone could sign their own tokens, so the app refuses to start without one.
+    jwt_secret_key: str
     jwt_access_token_expire_hours: int = 24
     jwt_refresh_token_expire_days: int = 30
 

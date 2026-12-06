@@ -40,8 +40,6 @@ async def list_music_pieces(
                 s3_key=p.s3_key,
                 duration_seconds=p.duration_seconds,
                 file_size_bytes=p.file_size_bytes,
-                day_of_year_start=p.day_of_year_start,
-                day_of_year_end=p.day_of_year_end,
                 is_active=p.is_active,
             )
             for p in pieces
@@ -71,8 +69,6 @@ async def get_music_piece(
         s3_key=piece.s3_key,
         duration_seconds=piece.duration_seconds,
         file_size_bytes=piece.file_size_bytes,
-        day_of_year_start=piece.day_of_year_start,
-        day_of_year_end=piece.day_of_year_end,
         is_active=piece.is_active,
     )
 
@@ -84,8 +80,6 @@ async def upload_music_piece(
     duration_seconds: float,
     file: UploadFile,
     description: Optional[str] = None,
-    day_of_year_start: int = 1,
-    day_of_year_end: int = 366,
     session: AsyncSession = Depends(get_session),
 ):
     """Upload a new music piece with audio file to MinIO."""
@@ -111,8 +105,6 @@ async def upload_music_piece(
         s3_key=s3_key,
         duration_seconds=duration_seconds,
         file_size_bytes=result["size_bytes"],
-        day_of_year_start=day_of_year_start,
-        day_of_year_end=day_of_year_end,
         is_active=True,
     )
     session.add(piece)
@@ -128,8 +120,6 @@ async def upload_music_piece(
         s3_key=piece.s3_key,
         duration_seconds=piece.duration_seconds,
         file_size_bytes=piece.file_size_bytes,
-        day_of_year_start=piece.day_of_year_start,
-        day_of_year_end=piece.day_of_year_end,
         is_active=piece.is_active,
     )
 
@@ -154,10 +144,6 @@ async def update_music_piece(
         piece.composer = update_data["composer"]
     if "description" in update_data:
         piece.description = update_data["description"]
-    if "day_of_year_start" in update_data:
-        piece.day_of_year_start = update_data["day_of_year_start"]
-    if "day_of_year_end" in update_data:
-        piece.day_of_year_end = update_data["day_of_year_end"]
     if "is_active" in update_data:
         piece.is_active = update_data["is_active"]
 
@@ -173,8 +159,6 @@ async def update_music_piece(
         s3_key=piece.s3_key,
         duration_seconds=piece.duration_seconds,
         file_size_bytes=piece.file_size_bytes,
-        day_of_year_start=piece.day_of_year_start,
-        day_of_year_end=piece.day_of_year_end,
         is_active=piece.is_active,
     )
 

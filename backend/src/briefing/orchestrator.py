@@ -1,6 +1,5 @@
 """Main orchestrator for briefing generation using Claude."""
 
-import json
 import tempfile
 from pathlib import Path
 from typing import Optional
@@ -11,19 +10,19 @@ from src.api.schemas import (
     BriefingStatus,
     LengthMode,
 )
-from src.briefing.length_rules import LENGTH_RULES
 from src.audio.mixer import assemble_briefing_audio
 from src.audio.tts import generate_audio_for_script, VOICES
-from .generation_errors import (
-    GenerationCanceled,
-    catch_async_generation_errors,
-)
+from src.briefing.length_rules import LENGTH_RULES
 from src.prompts import PromptRenderer
 from src.storage.database import Briefing, UserSettings, async_session
 from src.tools.music_tools import download_music_audio
 
 from .content import gather_all_content
-from .script import generate_briefing_title, generate_script_with_claude
+from .generation_errors import (
+    GenerationCanceled,
+    catch_async_generation_errors,
+)
+from .script import generate_briefing_title, generate_script_with_claude, process_deep_dives
 
 @catch_async_generation_errors(
     fallback_fn=None  # Not recoverable
@@ -114,7 +113,6 @@ async def generate_briefing_task(
         await transition_to_phase_or_raise(briefing_id, BriefingStatus.WRITING_SCRIPT)
         deep_dive_count = LENGTH_RULES[length_mode].deep_dive_count if user_settings.deep_dive_enabled else 0
 
-        # Wrapped
         script = await generate_script_with_claude(
             briefing_id, content, length_mode, segment_order, include_music_enabled, writing_style,
             user_timezone=user_timezone,
@@ -123,19 +121,23 @@ async def generate_briefing_task(
             deep_dive_count=deep_dive_count,
         )
 
-        # Phase 3: (Optional) expand any DEEP_DIVE tags with web research
+        # Phase 3: (Optional) expand deep dive items with web research
         if deep_dive_count > 0:
             await transition_to_phase_or_raise(briefing_id, BriefingStatus.RESEARCHING_STORIES)
-            # TODO call function to get deep dive
+            script = await process_deep_dives(
+                script,
+                writing_style,
+                prompt_renderer=prompt_renderer,
+            )
 
         # Phase 4: Generate and assemble audio
         await transition_to_phase_or_raise(briefing_id, BriefingStatus.GENERATING_AUDIO)
 
         # Download music audio to temp directory if enabled
         music_audio_path: Optional[Path] = None
-        if include_music_enabled and content.get("music_piece"):
+        if include_music_enabled and content.music_piece:
             music_audio_path = await download_music_audio(
-                content["music_piece"],
+                content.music_piece,
                 output_dir=temp_path,
             )
 
@@ -184,7 +186,7 @@ async def generate_briefing_task(
             briefing.title = briefing_title
             briefing.duration_seconds = duration_seconds
             briefing.audio_filename = s3_key
-            briefing.script = script.model_dump()
+            briefing.script = [seg.model_dump() for seg in script]
             briefing.segments_metadata = segments_metadata
             briefing.pending_action = None
             briefing.rendered_prompts = prompt_renderer.get_all_rendered()

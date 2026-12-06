@@ -8,7 +8,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.template_config import templates
+from src.scheduler import get_scheduler
 from src.storage.database import Briefing, Schedule, User, get_session
+
+from .auth import is_authenticated
 
 
 router = APIRouter()
@@ -20,9 +23,6 @@ async def admin_scheduler_page(
     session: AsyncSession = Depends(get_session),
 ):
     """Admin scheduler monitoring page."""
-    from . import is_authenticated
-    from src.main import get_scheduler
-    
     if not is_authenticated(request):
         return RedirectResponse(url="/admin/login", status_code=302)
 

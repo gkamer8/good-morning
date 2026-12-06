@@ -75,106 +75,102 @@ async def fetch_espn_scoreboard(
     tz = ZoneInfo(user_timezone)
     today = datetime.now(tz).date()
 
-    try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            all_events = []
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        all_events = []
 
-            # Fetch previous days to get yesterday's scores (e.g., late-night games)
-            for day_offset in range(days_behind, 0, -1):
-                target_date = today - timedelta(days=day_offset)
-                date_str = target_date.strftime("%Y%m%d")
-                response = await client.get(endpoint, params={"dates": date_str})
-                response.raise_for_status()
-                data = response.json()
-                all_events.extend(data.get("events", []))
+        # Fetch previous days to get yesterday's scores (e.g., late-night games)
+        for day_offset in range(days_behind, 0, -1):
+            target_date = today - timedelta(days=day_offset)
+            date_str = target_date.strftime("%Y%m%d")
+            response = await client.get(endpoint, params={"dates": date_str})
+            response.raise_for_status()
+            data = response.json()
+            all_events.extend(data.get("events", []))
 
-            # Fetch today and upcoming days for all leagues
-            for day_offset in range(days_ahead + 1):
-                target_date = today + timedelta(days=day_offset)
-                date_str = target_date.strftime("%Y%m%d")
-                response = await client.get(endpoint, params={"dates": date_str})
-                response.raise_for_status()
-                data = response.json()
-                all_events.extend(data.get("events", []))
+        # Fetch today and upcoming days for all leagues
+        for day_offset in range(days_ahead + 1):
+            target_date = today + timedelta(days=day_offset)
+            date_str = target_date.strftime("%Y%m%d")
+            response = await client.get(endpoint, params={"dates": date_str})
+            response.raise_for_status()
+            data = response.json()
+            all_events.extend(data.get("events", []))
 
-        games = []
-        events = all_events
+    games = []
+    events = all_events
 
-        for event in events:
-            competitions = event.get("competitions", [])
-            if not competitions:
-                continue
+    for event in events:
+        competitions = event.get("competitions", [])
+        if not competitions:
+            continue
 
-            competition = competitions[0]
-            competitors = competition.get("competitors", [])
+        competition = competitions[0]
+        competitors = competition.get("competitors", [])
 
-            if len(competitors) < 2:
-                continue
+        if len(competitors) < 2:
+            continue
 
-            # ESPN uses home/away designation
-            home = next((c for c in competitors if c.get("homeAway") == "home"), competitors[0])
-            away = next((c for c in competitors if c.get("homeAway") == "away"), competitors[1])
+        # ESPN uses home/away designation
+        home = next((c for c in competitors if c.get("homeAway") == "home"), competitors[0])
+        away = next((c for c in competitors if c.get("homeAway") == "away"), competitors[1])
 
-            # Get status
-            status_data = competition.get("status", {})
-            status_type = status_data.get("type", {}).get("name", "")
+        # Get status
+        status_data = competition.get("status", {})
+        status_type = status_data.get("type", {}).get("name", "")
 
-            if status_type == "STATUS_FINAL":
-                status = "final"
-            elif status_type == "STATUS_IN_PROGRESS":
-                status = "in_progress"
-            elif status_type == "STATUS_SCHEDULED":
-                status = "scheduled"
-            elif status_type == "STATUS_POSTPONED":
-                status = "postponed"
-            else:
-                status = status_type.lower().replace("status_", "")
+        if status_type == "STATUS_FINAL":
+            status = "final"
+        elif status_type == "STATUS_IN_PROGRESS":
+            status = "in_progress"
+        elif status_type == "STATUS_SCHEDULED":
+            status = "scheduled"
+        elif status_type == "STATUS_POSTPONED":
+            status = "postponed"
+        else:
+            status = status_type.lower().replace("status_", "")
 
-            # Parse start time
-            start_time = None
-            if event.get("date"):
-                try:
-                    start_time = datetime.fromisoformat(
-                        event["date"].replace("Z", "+00:00")
-                    )
-                except ValueError:
-                    pass
-
-            # Get scores
-            home_score = None
-            away_score = None
-            if status in ["final", "in_progress"]:
-                home_score = int(home.get("score", 0))
-                away_score = int(away.get("score", 0))
-
-            # Get headline if available
-            headline = event.get("name", "")
-            summary = None
-            if competition.get("headlines"):
-                headline_data = competition["headlines"][0]
-                headline = headline_data.get("shortLinkText", headline)
-                summary = headline_data.get("description")
-
-            games.append(
-                GameScore(
-                    league=league.upper(),
-                    home_team=home.get("team", {}).get("displayName", "Unknown"),
-                    away_team=away.get("team", {}).get("displayName", "Unknown"),
-                    home_score=home_score,
-                    away_score=away_score,
-                    status=status,
-                    start_time=start_time,
-                    venue=competition.get("venue", {}).get("fullName"),
-                    headline=headline,
-                    summary=summary,
+        # Parse start time
+        start_time = None
+        if event.get("date"):
+            try:
+                start_time = datetime.fromisoformat(
+                    event["date"].replace("Z", "+00:00")
                 )
+            except ValueError:
+                pass
+
+        # Get scores
+        home_score = None
+        away_score = None
+        if status in ["final", "in_progress"]:
+            home_score = int(home.get("score", 0))
+            away_score = int(away.get("score", 0))
+
+        # Get headline if available
+        headline = event.get("name", "")
+        summary = None
+        if competition.get("headlines"):
+            headline_data = competition["headlines"][0]
+            headline = headline_data.get("shortLinkText", headline)
+            summary = headline_data.get("description")
+
+        games.append(
+            GameScore(
+                league=league.upper(),
+                home_team=home.get("team", {}).get("displayName", "Unknown"),
+                away_team=away.get("team", {}).get("displayName", "Unknown"),
+                home_score=home_score,
+                away_score=away_score,
+                status=status,
+                start_time=start_time,
+                venue=competition.get("venue", {}).get("fullName"),
+                headline=headline,
+                summary=summary,
             )
+        )
 
-        return games
+    return games
 
-    except Exception as e:
-        print(f"Error fetching ESPN scoreboard for {league}: {e}")
-        return []
 
 
 def filter_games_for_briefing(
@@ -240,40 +236,35 @@ async def fetch_espn_news(league: str, limit: int = 5) -> list[SportsNews]:
 
     endpoint = f"{LEAGUE_ENDPOINTS[league]}/news"
 
-    try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            response = await client.get(endpoint, params={"limit": limit})
-            response.raise_for_status()
-            data = response.json()
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        response = await client.get(endpoint, params={"limit": limit})
+        response.raise_for_status()
+        data = response.json()
 
-        news = []
-        articles = data.get("articles", [])
+    news = []
+    articles = data.get("articles", [])
 
-        for article in articles[:limit]:
-            published = None
-            if article.get("published"):
-                try:
-                    published = datetime.fromisoformat(
-                        article["published"].replace("Z", "+00:00")
-                    )
-                except ValueError:
-                    pass
-
-            news.append(
-                SportsNews(
-                    league=league.upper(),
-                    headline=article.get("headline", ""),
-                    description=article.get("description", ""),
-                    url=article.get("links", {}).get("web", {}).get("href"),
-                    published=published,
+    for article in articles[:limit]:
+        published = None
+        if article.get("published"):
+            try:
+                published = datetime.fromisoformat(
+                    article["published"].replace("Z", "+00:00")
                 )
+            except ValueError:
+                pass
+
+        news.append(
+            SportsNews(
+                league=league.upper(),
+                headline=article.get("headline", ""),
+                description=article.get("description", ""),
+                url=article.get("links", {}).get("web", {}).get("href"),
+                published=published,
             )
+        )
 
-        return news
-
-    except Exception as e:
-        print(f"Error fetching ESPN news for {league}: {e}")
-        return []
+    return news
 
 
 async def get_scores_for_leagues(

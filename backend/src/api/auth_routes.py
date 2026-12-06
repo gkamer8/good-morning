@@ -4,14 +4,12 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.auth.apple import verify_apple_identity_token
 from src.auth.jwt import TokenPair, create_token_pair, verify_token
-from src.auth.middleware import get_current_user
 from src.config import get_settings
 from src.storage.database import AdminSettings, InviteCode, Schedule, User, UserSettings, get_session
 

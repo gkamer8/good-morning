@@ -9,6 +9,8 @@ from src.api.schemas import DEFAULT_SEGMENT_ORDER, SettingsResponse
 from src.api.template_config import templates
 from src.storage.database import Briefing, Schedule, User, UserSettings, get_session
 
+from .auth import is_authenticated
+
 
 router = APIRouter()
 
@@ -19,8 +21,6 @@ async def admin_users_page(
     session: AsyncSession = Depends(get_session),
 ):
     """Admin user management page."""
-    from . import is_authenticated
-    
     if not is_authenticated(request):
         return RedirectResponse(url="/admin/login", status_code=302)
 
@@ -86,8 +86,6 @@ async def admin_get_user_settings(
     session: AsyncSession = Depends(get_session),
 ):
     """Get settings for a specific user (admin API)."""
-    from . import is_authenticated
-    
     if not is_authenticated(request):
         return JSONResponse({"error": "Not authenticated"}, status_code=401)
 
@@ -100,7 +98,7 @@ async def admin_get_user_settings(
         return JSONResponse({"error": "Settings not found"}, status_code=404)
 
     response = SettingsResponse(
-        news_topics=user_settings.news_topics,
+        news_sections=user_settings.news_sections,
         news_sources=user_settings.news_sources,
         sports_teams=user_settings.sports_teams,
         sports_leagues=user_settings.sports_leagues,

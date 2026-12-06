@@ -47,8 +47,11 @@ class WordOfTheDay:
     pronunciation: Optional[str] = None
 
 
-# Wikipedia API for historical events
+# API URLs
 WIKIPEDIA_API = "https://en.wikipedia.org/api/rest_v1/feed/onthisday"
+ZENQUOTES_API = "https://zenquotes.io/api/today"
+DAD_JOKE_API = "https://icanhazdadjoke.com/"
+MERRIAM_WEBSTER_RSS = "https://www.merriam-webster.com/wotd/feed/rss2"
 
 # User-Agent is required by Wikipedia API
 USER_AGENT = "MorningDrive/1.0 (Personal Morning Briefing App; gkamer@example.com)"
@@ -97,9 +100,8 @@ async def fetch_this_day_in_history(
 
 async def fetch_quote_of_the_day() -> Optional[Quote]:
     """Fetch an inspirational quote."""
-    # Using ZenQuotes API (free, no key required)
     async with httpx.AsyncClient(timeout=30.0) as client:
-        response = await client.get("https://zenquotes.io/api/today")
+        response = await client.get(ZENQUOTES_API)
         response.raise_for_status()
         data = response.json()
 
@@ -114,7 +116,7 @@ async def fetch_dad_joke() -> Optional[DadJoke]:
     """Fetch a random dad joke."""
     async with httpx.AsyncClient(timeout=30.0) as client:
         response = await client.get(
-            "https://icanhazdadjoke.com/",
+            DAD_JOKE_API,
             headers={"Accept": "application/json"},
         )
         response.raise_for_status()
@@ -134,9 +136,6 @@ async def fetch_word_of_the_day(user_timezone: str = None) -> Optional[WordOfThe
     """
     _ = user_timezone  # Kept for API compatibility
 
-    MERRIAM_WEBSTER_RSS = "https://www.merriam-webster.com/wotd/feed/rss2"
-
-    # feedparser can fetch and parse in one step
     feed = feedparser.parse(MERRIAM_WEBSTER_RSS)
 
     if not feed.entries:

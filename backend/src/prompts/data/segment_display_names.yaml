@@ -1,7 +1,11 @@
 # Segment type to display name mapping
 # Used in prompts to show human-readable segment names
 
+intro: "Intro"
 news: "News"
 sports: "Sports"
 weather: "Weather"
 fun: "Fun segments"
+music: "Music"
+outro: "Outro"
+unknown: "Unknown"

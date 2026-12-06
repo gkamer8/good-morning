@@ -3,6 +3,7 @@
 import uuid
 from pathlib import Path
 from typing import Optional
+import tempfile
 
 from pydub import AudioSegment as PydubSegment
 from pydub.generators import Sine
@@ -127,13 +128,9 @@ async def assemble_briefing_audio(
     current_time_ms = len(final_audio)
     current_section = None
 
-    for i, segment in enumerate(audio_segments):
+    for _, segment in enumerate(audio_segments):
         # Load the audio file
-        try:
-            audio = PydubSegment.from_mp3(segment.audio_path)
-        except Exception as e:
-            print(f"Error loading audio {segment.audio_path}: {e}")
-            continue
+        audio = PydubSegment.from_mp3(segment.audio_path)
 
         # Normalize speech audio
         audio = normalize_audio(audio, target_dbfs=-18.0)
@@ -187,43 +184,32 @@ async def assemble_briefing_audio(
             segments_metadata["segments"][-1]["end_time"] = current_time_ms / 1000.0
 
     # Add music if provided (after the music intro narration)
-    if music_audio_path and music_audio_path.exists():
-        try:
-            print(f"[Mixer] Adding music from: {music_audio_path}")
-            # Use from_file() to auto-detect format (supports mp3, ogg, wav, etc.)
-            music_audio = PydubSegment.from_file(str(music_audio_path))
+    print(f"[Mixer] Adding music from: {music_audio_path}")
+    # Use from_file() to auto-detect format (supports mp3, ogg, wav, etc.)
+    music_audio = PydubSegment.from_file(str(music_audio_path))
 
-            # Normalize and add fade effects
-            music_audio = normalize_audio(music_audio, target_dbfs=-20.0)
-            music_audio = music_audio.fade_in(2000).fade_out(3000)
+    # Normalize and add fade effects
+    music_audio = normalize_audio(music_audio, target_dbfs=-20.0)
+    music_audio = music_audio.fade_in(2000).fade_out(3000)
 
-            # Add a brief gap before the music
-            final_audio += create_silence(500)
-            current_time_ms += 500
+    # Add a brief gap before the music
+    final_audio += create_silence(500)
+    current_time_ms += 500
 
-            # Record the start of the music
-            music_start_time = current_time_ms / 1000.0
+    # Add the music
+    final_audio += music_audio
+    current_time_ms += len(music_audio)
 
-            # Add the music
-            final_audio += music_audio
-            current_time_ms += len(music_audio)
+    # Update the music segment end time to include the music
+    for seg in segments_metadata["segments"]:
+        if seg["type"] == SegmentType.MUSIC.value:
+            seg["end_time"] = current_time_ms / 1000.0
 
-            # Update the music segment end time to include the music
-            for seg in segments_metadata["segments"]:
-                if seg["type"] == SegmentType.MUSIC.value:
-                    seg["end_time"] = current_time_ms / 1000.0
-
-            print(f"[Mixer] Added music: {len(music_audio)}ms")
-            segments_metadata["music_added"] = True
-            segments_metadata["music_duration"] = len(music_audio) / 1000.0
-        except Exception as e:
-            print(f"[Mixer] Error adding music: {e}")
-            segments_metadata["music_error"] = str(e)
-        # Music temp file cleanup is handled by orchestrator's temp directory
-    elif music_audio_path:
-        print(f"[Mixer] Music audio file not found: {music_audio_path}")
-        segments_metadata["music_error"] = "File not found"
-
+    print(f"[Mixer] Added music: {len(music_audio)}ms")
+    segments_metadata["music_added"] = True
+    segments_metadata["music_duration"] = len(music_audio) / 1000.0
+    # Music temp file cleanup is handled by orchestrator's temp directory
+    
     # Add outro jingle if available
     outro_path = audio_assets_dir / "outro_jingle.mp3"
     if include_intro and outro_path.exists():
@@ -251,7 +237,6 @@ async def assemble_briefing_audio(
         temp_path = temp_dir / f"final_briefing_{briefing_id}.mp3"
     else:
         # Fallback for direct calls (e.g., testing) - use a temp file
-        import tempfile
         temp_file = tempfile.NamedTemporaryFile(suffix=".mp3", delete=False)
         temp_path = Path(temp_file.name)
         temp_file.close()

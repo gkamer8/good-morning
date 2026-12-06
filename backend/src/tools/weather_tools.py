@@ -13,6 +13,9 @@ WEATHER_MAX_RETRIES = 3
 WEATHER_BASE_DELAY = 2.0  # seconds
 WEATHER_TIMEOUT = 30.0  # seconds per request
 
+# Open-Meteo API (free, no key required)
+OPEN_METEO_API = "https://api.open-meteo.com/v1/forecast"
+
 
 @dataclass
 class WeatherCondition:
@@ -120,12 +123,15 @@ async def fetch_weather(
     """Fetch weather data from Open-Meteo API with retry logic."""
     last_exception = None
 
+    # The weather API is especially finicky and unreliable when used on a schedule
+    # because tons of people hit it at fixed times in the morning, so we implement
+    # retry logic.
     for attempt in range(WEATHER_MAX_RETRIES):
         try:
             async with httpx.AsyncClient(timeout=WEATHER_TIMEOUT) as client:
                 # Fetch current weather and forecast
                 response = await client.get(
-                    "https://api.open-meteo.com/v1/forecast",
+                    OPEN_METEO_API,
                     params={
                         "latitude": lat,
                         "longitude": lon,
@@ -246,15 +252,12 @@ async def get_weather_for_locations(
     forecasts = []
 
     for loc in locations:
-        try:
-            forecast = await fetch_weather(
-                lat=loc["lat"],
-                lon=loc["lon"],
-                location_name=loc["name"],
-            )
-            forecasts.append(forecast)
-        except Exception as e:
-            print(f"Error fetching weather for {loc['name']}: {e}")
+        forecast = await fetch_weather(
+            lat=loc["lat"],
+            lon=loc["lon"],
+            location_name=loc["name"],
+        )
+        forecasts.append(forecast)
 
     return forecasts
 
@@ -296,11 +299,8 @@ def format_weather_for_agent(forecasts: list[WeatherForecast]) -> str:
             lines.append("### Extended Forecast")
             for day in forecast.daily[1:4]:
                 # Format date nicely
-                try:
-                    date_obj = datetime.strptime(day.date, "%Y-%m-%d")
-                    day_name = date_obj.strftime("%A")
-                except ValueError:
-                    day_name = day.date
+                date_obj = datetime.strptime(day.date, "%Y-%m-%d")
+                day_name = date_obj.strftime("%A")
 
                 lines.append(
                     f"- **{day_name}:** High {day.high_f}°F, Low {day.low_f}°F - "

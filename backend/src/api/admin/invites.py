@@ -11,6 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.api.template_config import templates
 from src.storage.database import AdminSettings, InviteCode, User, get_session
 
+from .auth import is_authenticated
+
 
 router = APIRouter()
 
@@ -23,8 +25,6 @@ async def admin_invites_page(
     error: str = None,
 ):
     """Admin invite code management page."""
-    from . import is_authenticated
-    
     if not is_authenticated(request):
         return RedirectResponse(url="/admin/login", status_code=302)
 
@@ -89,8 +89,6 @@ async def admin_create_invite(
     session: AsyncSession = Depends(get_session),
 ):
     """Create a new invite code."""
-    from . import is_authenticated
-    
     if not is_authenticated(request):
         return RedirectResponse(url="/admin/login", status_code=302)
 
@@ -122,8 +120,6 @@ async def admin_delete_invite(
     session: AsyncSession = Depends(get_session),
 ):
     """Delete an invite code."""
-    from . import is_authenticated
-    
     if not is_authenticated(request):
         return RedirectResponse(url="/admin/login", status_code=302)
 
@@ -155,8 +151,6 @@ async def admin_enable_invite_test_mode(
     session: AsyncSession = Depends(get_session),
 ):
     """Enable invite test mode for a specific email."""
-    from . import is_authenticated
-    
     if not is_authenticated(request):
         return RedirectResponse(url="/admin/login", status_code=302)
 
@@ -185,8 +179,6 @@ async def admin_disable_invite_test_mode(
     session: AsyncSession = Depends(get_session),
 ):
     """Disable invite test mode."""
-    from . import is_authenticated
-    
     if not is_authenticated(request):
         return RedirectResponse(url="/admin/login", status_code=302)
 

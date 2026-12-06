@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.schemas import ScheduleResponse, ScheduleUpdate
 from src.auth.middleware import get_current_user
-from src.scheduler import create_scheduled_briefing_for_user
+from src.scheduler import create_scheduled_briefing_for_user, get_scheduler
 from src.storage.database import Schedule, User, UserSettings, get_session
 
 
@@ -83,7 +83,6 @@ async def update_schedule(
     await session.refresh(schedule)
 
     # Update the running scheduler with new settings for this user
-    from src.main import get_scheduler
     scheduler = get_scheduler()
     job_id = f"morning_briefing_user_{user.id}"
 

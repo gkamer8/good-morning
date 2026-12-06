@@ -159,11 +159,8 @@ async def get_briefing_status(
     if not briefing:
         raise HTTPException(status_code=404, detail="Briefing not found")
 
-    try:
-        status_enum = BriefingStatus(briefing.status)
-        progress, step = STATUS_PROGRESS.get(status_enum, (0, "Unknown"))
-    except ValueError:
-        progress, step = 0, "Unknown"
+    status_enum = BriefingStatus(briefing.status)
+    progress, step = STATUS_PROGRESS.get(status_enum, (0, "Unknown"))
 
     errors = []
     if briefing.generation_errors:
@@ -198,11 +195,7 @@ async def cancel_briefing(
     if not briefing:
         raise HTTPException(status_code=404, detail="Briefing not found")
 
-    try:
-        current_status = BriefingStatus(briefing.status)
-    except ValueError:
-        current_status = None
-
+    current_status = BriefingStatus(briefing.status)
     if current_status not in IN_PROGRESS_STATUSES:
         raise HTTPException(
             status_code=400,
@@ -233,11 +226,8 @@ async def delete_briefing(
 
     # Delete audio from S3 (audio_filename now stores the S3 key)
     if briefing.audio_filename:
-        try:
-            storage = get_minio_storage()
-            await storage.delete_file(briefing.audio_filename)
-        except Exception as e:
-            print(f"Warning: Could not delete audio from S3: {e}")
+        storage = get_minio_storage()
+        await storage.delete_file(briefing.audio_filename)
 
     await session.delete(briefing)
     await session.commit()
@@ -269,11 +259,8 @@ async def stream_briefing_audio(
         raise HTTPException(status_code=404, detail="Audio file not found in storage")
 
     # Get file size for Content-Length header
-    try:
-        stat = storage.get_file_stat(briefing.audio_filename)
-        file_size = stat.size
-    except Exception:
-        file_size = None
+    stat = storage.get_file_stat(briefing.audio_filename)
+    file_size = stat.size
 
     def iter_file():
         response = storage.get_file_stream(briefing.audio_filename)

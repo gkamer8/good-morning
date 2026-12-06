@@ -1,7 +1,5 @@
 """Scheduler for automatic briefing generation."""
 
-import asyncio
-from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -11,6 +9,21 @@ from sqlalchemy import select
 from src.briefing.orchestrator import generate_briefing_task
 from src.storage.database import Briefing, Schedule, User, UserSettings, async_session, init_db
 from src.utils.timezone import get_user_now
+
+
+# Global scheduler reference
+_scheduler = None
+
+
+def get_scheduler():
+    """Get the global scheduler instance."""
+    return _scheduler
+
+
+def set_scheduler(scheduler):
+    """Set the global scheduler instance."""
+    global _scheduler  # pylint: disable=global-statement
+    _scheduler = scheduler
 
 
 async def create_scheduled_briefing_for_user(user_id: int):
@@ -48,11 +61,8 @@ async def create_scheduled_briefing_for_user(user_id: int):
         briefing_id = briefing.id
 
     # Generate the briefing
-    try:
-        await generate_briefing_task(briefing_id=briefing_id, user_id=user_id)
-        print(f"[{get_user_now(user_tz)}] Scheduled briefing {briefing_id} for {user_name} completed successfully!")
-    except Exception as e:
-        print(f"[{get_user_now(user_tz)}] Scheduled briefing {briefing_id} for {user_name} failed: {e}")
+    await generate_briefing_task(briefing_id=briefing_id, user_id=user_id)
+    print(f"[{get_user_now(user_tz)}] Scheduled briefing {briefing_id} for {user_name} completed successfully!")
 
 
 async def setup_scheduler():
@@ -70,9 +80,6 @@ async def setup_scheduler():
         )
         schedules_with_users = result.all()
 
-    if not schedules_with_users:
-        print("No enabled schedules found.")
-        return None
 
     # Create scheduler
     scheduler = AsyncIOScheduler()
@@ -118,28 +125,3 @@ async def setup_scheduler():
               f"on days {schedule.days_of_week} ({user_tz})")
 
     return scheduler
-
-
-async def main():
-    """Main entry point for the scheduler service."""
-    print("Starting Morning Drive Scheduler...")
-
-    scheduler = await setup_scheduler()
-
-    if scheduler:
-        scheduler.start()
-        print("Scheduler started. Press Ctrl+C to exit.")
-
-        try:
-            # Keep the scheduler running
-            while True:
-                await asyncio.sleep(60)
-        except KeyboardInterrupt:
-            print("\nShutting down scheduler...")
-            scheduler.shutdown()
-    else:
-        print("Scheduler not started (no enabled schedules).")
-
-
-if __name__ == "__main__":
-    asyncio.run(main())

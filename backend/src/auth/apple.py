@@ -2,7 +2,6 @@
 
 from typing import Optional
 
-import httpx
 import jwt
 from jwt import PyJWKClient
 from pydantic import BaseModel
