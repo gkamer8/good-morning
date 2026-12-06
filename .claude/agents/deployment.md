@@ -76,13 +76,11 @@ Production files are at `~/morning-drive` on altair.
 
 ## Database Management
 
-### Automatic Migrations
-The app runs `init_db()` on startup which:
-1. Creates any missing tables
-2. Runs `migrate_db()` to add missing columns to existing tables
-3. Creates default UserSettings and Schedule if not present
-
-Migrations are defined in `backend/src/storage/database.py` in the `expected_columns` dict.
+### Migrations
+On startup `init_db()` only creates missing tables; it never changes existing ones.
+Changes to existing tables are one-off SQL scripts in `backend/scripts/migrations/`
+(each file says how to run it). Back up the database and stop the app before running
+one, then start the new image.
 
 ### Manual Database Operations via SSH
 ```bash
@@ -252,7 +250,8 @@ Optional:
 
 1. **Always verify SSH connection first** before attempting deployments
 2. **Check logs after deployment** to ensure the app started correctly
-3. **Database migrations run automatically** on app startup
-4. **Music sync requires local MinIO running** - start with `docker compose up -d minio`
-5. **The Docker Hub username is `usaiinc`** based on the compose file image reference
-6. **iOS/TestFlight is NOT available** - inform users if they ask about it
+3. **Schema changes need a migration script** (see Migrations above); startup only creates new tables
+4. **Build images on altair** (x86_64) from a fresh clone if the Mac's `linux/amd64` cross-build fails under emulation
+5. **Music sync requires local MinIO running** - start with `docker compose up -d minio`
+6. **The Docker Hub username is `usaiinc`** based on the compose file image reference
+7. **iOS/TestFlight is NOT available** - inform users if they ask about it
