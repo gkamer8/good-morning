@@ -124,7 +124,9 @@ async def generate_briefing_task(
         # Phase 3: (Optional) expand deep dive items with web research
         if deep_dive_count > 0:
             await transition_to_phase_or_raise(briefing_id, BriefingStatus.RESEARCHING_STORIES)
+            # Wrapped
             script = await process_deep_dives(
+                briefing_id,
                 script,
                 writing_style,
                 prompt_renderer=prompt_renderer,

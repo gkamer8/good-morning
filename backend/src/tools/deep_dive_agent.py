@@ -94,7 +94,11 @@ async def get_deep_dive_script_from_api(
             else:
                 conversation_log.append(f"  Input: {tool_input}")
         elif block.type == "web_search_tool_result":
-            content = getattr(block, "content", []) or []
+            content = block.content
+            if not isinstance(content, list):
+                # A failed search (e.g. max_uses_exceeded) returns one error object, not a list.
+                conversation_log.append(f"\n[WEB_SEARCH_ERROR: {content.error_code}]")
+                continue
             conversation_log.append(f"\n[WEB_SEARCH_RESULTS: {len(content)} results]")
             for i, result in enumerate(content[:10]):  # Show up to 10 results
                 result_type = getattr(result, "type", None)
@@ -110,7 +114,9 @@ async def get_deep_dive_script_from_api(
         elif block.type == "web_fetch_tool_result":
             content = getattr(block, "content", None)
             conversation_log.append("\n[WEB_FETCH_RESULT]")
-            if content:
+            if content and content.type == "web_fetch_tool_result_error":
+                conversation_log.append(f"  Error: {content.error_code}")
+            elif content:
                 # Try to get text length
                 if isinstance(content, str):
                     conversation_log.append(f"  Content length: {len(content)} chars")

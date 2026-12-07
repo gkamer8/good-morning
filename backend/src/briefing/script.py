@@ -49,7 +49,11 @@ def _collect_script_text_after(segments: list[ScriptSegment], from_segment_idx: 
     return "\n\n".join(texts)
 
 
+@catch_async_generation_errors(
+    fallback_fn=None  # Not recoverable
+)
 async def process_deep_dives(
+    _briefing_id: int,
     segments: list[ScriptSegment],
     writing_style: str,
     prompt_renderer: PromptRenderer = None,
